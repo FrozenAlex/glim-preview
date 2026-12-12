@@ -263,10 +263,10 @@ namespace FrozenAlex.GlimPreview
         {
             var root = new VisualElement();
             root.style.minWidth = 250;
-            var status = new Label("Starting previewвЂ¦");
+            var status = new Label("Starting preview...");
             root.Add(status);
-            status.schedule.Execute(() => status.text = PreviewViewport.Samples == 0 ? "Updating previewвЂ¦" :
-                $"Glim В· {PreviewViewport.Samples} samples").Every(200);
+            status.schedule.Execute(() => status.text = PreviewViewport.Samples == 0 ? "Updating preview..." :
+                $"Glim \u00b7 {PreviewViewport.Samples} samples").Every(200);
             var show = new Toggle("Show preview") { value = PreviewViewport.Shown };
             show.RegisterValueChangedCallback(e => { PreviewViewport.Shown = e.newValue; PreviewViewport.Repaint(); });
             root.Add(show);
@@ -300,7 +300,7 @@ namespace FrozenAlex.GlimPreview
             root.Add(limit);
             var legend = new VisualElement();
             var bands = new VisualElement(); bands.style.flexDirection = FlexDirection.Row;
-            string[] labels = { "в€’3", "в€’1", "0", "+2", "+4", "+6" };
+            string[] labels = { "-3", "-1", "0", "+2", "+4", "+6" };
             Color[] colors = { new Color(0,0.2f,1), Color.cyan, Color.gray, Color.yellow, Color.red, Color.white };
             for (int i = 0; i < labels.Length; i++)
             {
@@ -311,7 +311,7 @@ namespace FrozenAlex.GlimPreview
                 bands.Add(swatch);
             }
             legend.Add(bands); legend.Add(new Label("Exposure bands (EV)")); root.Add(legend);
-            var diagnosticNote = new Label("Raw HDR В· grading and denoising bypassed");
+            var diagnosticNote = new Label("Raw HDR \u00b7 grading and denoising bypassed");
             diagnosticNote.style.whiteSpace = WhiteSpace.Normal;
             root.Add(diagnosticNote);
             var denoise = new Toggle("Surface denoising (OIDN)") { value = PreviewViewport.Denoise };
@@ -323,9 +323,9 @@ namespace FrozenAlex.GlimPreview
             denoiseStatus.schedule.Execute(() => {
                 denoiseStatus.text = PreviewViewport.DenoiseStatus switch {
                     1 => "OIDN: waiting for surface samples",
-                    2 => "OIDN: denoising surface lightingвЂ¦",
+                    2 => "OIDN: denoising surface lighting...",
                     3 => "OIDN: ready",
-                    4 => "OIDN unavailable вЂ” showing raw lighting. See Console.",
+                    4 => "OIDN unavailable \u2014 showing raw lighting. See Console.",
                     _ => ""
                 };
             }).Every(200);

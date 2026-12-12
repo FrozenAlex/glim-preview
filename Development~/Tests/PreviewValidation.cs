@@ -8,6 +8,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.PostProcessing;
+using UnityEngine.UIElements;
 
 namespace FrozenAlex.GlimPreview
 {
@@ -44,6 +45,12 @@ namespace FrozenAlex.GlimPreview
                 RenderSettings.skybox = null;
                 RenderSettings.ambientIntensity = 0;
                 RenderSettings.defaultReflectionResolution = 16;
+                var overlay = new GlimPreviewOverlay().CreatePanelContent();
+                var bands = overlay.Query<Label>().ToList()
+                    .Where(label => label.tooltip?.EndsWith(" stops relative to reference gray", StringComparison.Ordinal) == true)
+                    .Select(label => label.text);
+                if (!bands.SequenceEqual(new[] { "-3", "-1", "0", "+2", "+4", "+6" }))
+                    throw new Exception("Unexpected exposure band labels: " + string.Join(", ", bands));
                 CheckHdrDisplayShader();
                 CheckMetaCapture();
                 var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
