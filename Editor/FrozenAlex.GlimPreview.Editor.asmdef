@@ -26,6 +26,11 @@
       "define": "GLIM_013_OR_NEWER"
     },
     {
+      "name": "io.github.z3y.glim",
+      "expression": "0.14.0",
+      "define": "GLIM_014_OR_NEWER"
+    },
+    {
       "name": "com.z3y.xatlaslightmap",
       "expression": "0.3.0",
       "define": "XATLAS_LIGHTMAP_INCLUDED"

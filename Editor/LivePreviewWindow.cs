@@ -4,6 +4,11 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+#if GLIM_014_OR_NEWER
+using UpstreamPreview = global::Glim.ScenePreview;
+#elif GLIM_013_OR_NEWER
+using UpstreamPreview = global::Glim.PreviewWindow;
+#endif
 
 namespace FrozenAlex.GlimPreview
 {
@@ -167,8 +172,10 @@ namespace FrozenAlex.GlimPreview
                 return "This add-on supports the Windows x64 and Linux x64 editors.";
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(GlimLightmapper).Assembly);
             if (package == null || !(package.version.StartsWith("0.12.", StringComparison.Ordinal) ||
-                                    package.version.StartsWith("0.13.", StringComparison.Ordinal)))
-                return "This add-on supports Glim 0.12.x and 0.13.x.";
+                                    package.version.StartsWith("0.13.", StringComparison.Ordinal) ||
+                                    package.version.StartsWith("0.14.", StringComparison.Ordinal) ||
+                                    package.version.StartsWith("0.15.", StringComparison.Ordinal)))
+                return "This add-on supports Glim 0.12.x through 0.15.x.";
             return null;
         }
 
@@ -182,7 +189,7 @@ namespace FrozenAlex.GlimPreview
                     throw new InvalidOperationException("Select a lightmapper in the active scene.");
 #if GLIM_013_OR_NEWER
                 var config = CreateConfig(lightmapper, sceneView.camera, (uint)previewWidth, (uint)previewHeight,
-                    (uint)previewSamples, (uint)previewBounces, global::Glim.PreviewWindow.ThrottleMs);
+                    (uint)previewSamples, (uint)previewBounces, UpstreamPreview.ThrottleMs);
                 Bake.Start(lightmapper, config, inScene ? sceneView : null, fastMetaCapture);
 #else
                 var config = CreateConfig(lightmapper, sceneView.camera, lightmapper.previewWidth, lightmapper.previewHeight,

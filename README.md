@@ -1,6 +1,6 @@
 # Glim Live Preview
 
-Independent editor add-on for **Glim 0.12.x and 0.13.x**, Unity 2022.3, Windows x64 and Linux x64.
+Independent editor add-on for **Glim 0.12.x through 0.15.x**, Unity 2022.3, Windows x64 and Linux x64.
 These are the two platforms built by upstream Glim. Linux builds target Ubuntu
 22.04 or newer (glibc 2.35+), with a Vulkan-capable graphics driver.
 Optional Linux denoising needs `libOpenImageDenoise.so.2` on the library search path.
@@ -12,14 +12,14 @@ installed package, inspector, bake renderer, and scene components in place.
 Add [FrozenAlex's package listing](https://frozenalex.com/vpm/) and
 [z3y's listing](https://z3y.github.io/vpm-package-listing/) to Creator Companion.
 Then add **Glim Live Preview** to your Unity 2022.3 project. The add-on requires
-Glim 0.12.x or 0.13.x from z3y's listing. The direct listing URL is
+Glim 0.12.x through 0.15.x from z3y's listing. The direct listing URL is
 `https://frozenalex.com/vpm/index.json`.
 
 ## Open the preview
 
 1. Open **Tools в†’ Glim в†’ Live Preview**, or use **Live Preview** in a Glim
    Lightmapper component's context menu.
-2. Select the active scene's Glim Lightmapper and save the scene. With Glim 0.13,
+2. Select the active scene's Glim Lightmapper and save the scene. With Glim 0.13 and later,
    set the resolution, samples and bounces in the Live Preview window. With
    Glim 0.12, these settings are on the Lightmapper component.
 3. Click **Preview in Scene View**. Navigate the Scene camera normally.
@@ -62,7 +62,7 @@ readback can be in flight. Capture and upload work covers the changed
 group's full atlas at four bytes per texel. Identical albedo pixels skip the
 native upload and accumulation reset.
 
-With Glim 0.13, albedo and emission use conservative META rasterization to
+With Glim 0.13 and later, albedo and emission use conservative META rasterization to
 cover texels touched by thin triangles. The preview reuses expanded meshes for
 the most recently edited group across its albedo and emission captures.
 Enable **Faster META capture** before starting the preview to use one regular
@@ -93,7 +93,7 @@ copies, preserving the scene's baked lightmap UVs.
 
 This package is separate from `io.github.z3y.glim`, so updating Glim does not replace
 the add-on files. The bundled preview renderer is based on Glim 0.12.2.
-The Unity integration accepts Glim 0.12.x and 0.13.x. Glim 0.13 features such
+The Unity integration accepts Glim 0.12.x through 0.15.x. Glim 0.13 features such
 as the emissive light tree and transmission are available in Glim's renderer.
 
 The repository's `Development~` directory contains the native patch,
@@ -128,7 +128,7 @@ post-processing package installed. See [development notes](Development~/README.m
 
 Update `package.json`'s version, commit and push, then run **Actions → Build Release**
 with **publish** enabled. Alternatively, push a matching version tag such as
-`v0.1.7`. Leaving **publish** disabled builds downloadable workflow artifacts only.
+`v0.1.8`. Leaving **publish** disabled builds downloadable workflow artifacts only.
 The workflow builds the patched Rust renderer on Windows and Ubuntu, packages
 both native libraries in one VPM ZIP, and publishes the ZIP, manifest,
 checksum, and signed build provenance bundle. The VPM listing checks for releases hourly; its **Build Repo Listing**
