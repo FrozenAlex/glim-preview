@@ -160,7 +160,7 @@ namespace FrozenAlex.GlimPreview
                 if (GUILayout.Button("Stop Preview")) Bake.StopPreview();
             if (Bake.IsPreviewRunning)
                 EditorGUILayout.LabelField(PreviewViewport.Active ? $"Scene View \u00b7 {PreviewViewport.Samples} samples" : "Separate preview window is running.");
-            EditorGUILayout.HelpBox("Lights, skybox, base colors/textures, emission, and existing object transforms update live. Stop and reopen after adding, removing, disabling, or replacing meshes. The scene must be saved before starting.", MessageType.None);
+            EditorGUILayout.HelpBox("Lights, skybox, base colors/textures, emission, ambient occlusion, and existing object transforms update live. Stop and reopen after adding, removing, disabling, or replacing meshes. The scene must be saved before starting.", MessageType.None);
             if (!string.IsNullOrEmpty(error ?? Bake.LastError)) EditorGUILayout.HelpBox(error ?? Bake.LastError, MessageType.Error);
         }
 
@@ -212,7 +212,7 @@ namespace FrozenAlex.GlimPreview
             baker.lightFalloff, baker.multipleImportanceSampling, baker.lightmapMode,
 #endif
             RenderSettings.ambientIntensity, baker.indirectMultiplier, 0, baker.emissiveMultiplier,
-            baker.ambientOcclusion, baker.ambientOcclusionRange, baker.coverageMaxSamples,
+            Mathf.Clamp01(baker.ambientOcclusion), Mathf.Max(0f, baker.ambientOcclusionRange), baker.coverageMaxSamples,
             baker.coverageMinThreshold, baker.antiAliasing, baker.leakDetection);
     }
 }

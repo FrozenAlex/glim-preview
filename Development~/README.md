@@ -18,6 +18,10 @@ Glim 0.12.2 passes ray-tracing buffer addresses to each dispatch in a 48-byte
 push-constant block. The camera packs six ray vectors as 18 scalar floats
 (72 bytes), leaving 8 bytes for the resolution within the portable 128-byte
 limit. Preview lighting uses 96 bytes and denoising capture uses 64 bytes.
+AO strength and range occupy two previously unused preview floats. Both preview
+modes update them between samples without recompiling the shader. The Vulkan
+test checks live strength and range, direct lighting, and restoration of the
+initial AO result with hardware and software ray tracing.
 The shaders use typed pointers and require no `shaderInt64` feature. Unit tests
 inspect compiled SPIR-V sizes, member offsets, and capabilities.
 
@@ -64,7 +68,7 @@ directly. Release ZIPs include the native libraries built by GitHub Actions.
 This creates an isolated project containing both packages and PPv2, then runs the
 actual Scene View regression. `-UnityProject` selects the host Unity project when this checkout is outside its Packages folder. `-AddonPackage` can select a staged add-on.
 The command returns the test process, project, log, and result paths. The harness
-exits Unity when complete. It covers live albedo and emission, HDR, scene desaturation,
+exits Unity when complete. It covers live AO intensity and range, albedo and emission, HDR, scene desaturation,
 False Color, Highlights, denoising, transforms/Undo, restart behavior, and baked UV
 and temporary-renderer preservation. It does not open or save the host scene.
 
@@ -99,7 +103,7 @@ To check packaging locally after building:
 
 ```powershell
 python -m unittest discover -s Development~ -p test_package_release.py -v
-python Development~/package_release.py --native-dll dist/glim_preview_addon_012_v1.dll --native-so dist/glim_preview_addon_012_v1.so --output dist/package --tag v0.1.9
+python Development~/package_release.py --native-dll dist/glim_preview_addon_012_v1.dll --native-so dist/glim_preview_addon_012_v1.so --output dist/package --tag v0.1.10
 ```
 
 For a new release, change the manifest version and push that commit. Run **Build

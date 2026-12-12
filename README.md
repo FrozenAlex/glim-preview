@@ -48,8 +48,15 @@ emission and material color, and reports unavailability in the overlay.
 ## Live updates and limits
 
 Baked/Mixed lights, their creation/deletion and settings, material emission,
-base colors/textures, skybox settings, existing object transforms, and the indirect multiplier
-update live. Albedo and emission have separate change tracking: emission-only
+base colors/textures, skybox settings, existing object transforms, the indirect
+multiplier, and ambient occlusion update live.
+
+Set **Ambient Occlusion** and **Ambient Occlusion Range** on the Glim Lightmapper.
+Use at least one preview bounce. AO reduces indirect light from nearby surfaces
+while preserving direct light and visible emission. It reuses the existing bounce
+rays. Changing AO restarts accumulation without recapturing materials.
+
+Albedo and emission have separate change tracking: emission-only
 edits do not capture or upload albedo. Color edits on non-emissive materials only
 refresh albedo. Idle polling does not render atlases.
 
@@ -128,7 +135,7 @@ post-processing package installed. See [development notes](Development~/README.m
 
 Update `package.json`'s version, commit and push, then run **Actions → Build Release**
 with **publish** enabled. Alternatively, push a matching version tag such as
-`v0.1.9`. Leaving **publish** disabled builds downloadable workflow artifacts only.
+`v0.1.10`. Leaving **publish** disabled builds downloadable workflow artifacts only.
 The workflow builds the patched Rust renderer on Windows and Ubuntu, packages
 both native libraries in one VPM ZIP, and publishes the ZIP, manifest,
 checksum, and signed build provenance bundle. The VPM listing checks for releases hourly; its **Build Repo Listing**

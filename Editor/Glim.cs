@@ -121,6 +121,8 @@ namespace FrozenAlex.GlimPreview
         Bindings.PreviewLightState[] submittedPreviewStates;
         GlimLightmapper previewLightmapper;
         float? submittedIndirectMultiplier;
+        (float intensity, float range)? submittedAo;
+        bool missingAoExport;
         PreviewMaterials previewMaterials;
         PreviewSkybox previewSkybox;
         public void UpdatePreviewSkybox() => previewSkybox?.Update();
@@ -278,6 +280,21 @@ namespace FrozenAlex.GlimPreview
             if ((!submittedIndirectMultiplier.HasValue || !submittedIndirectMultiplier.Value.Equals(multiplier)) &&
                 Bindings.app_update_preview_indirect_multiplier(multiplier))
                 submittedIndirectMultiplier = multiplier;
+
+            var ao = (intensity: Mathf.Clamp01(previewLightmapper.ambientOcclusion),
+                      range: Mathf.Max(0f, previewLightmapper.ambientOcclusionRange));
+            if (missingAoExport || submittedAo == ao) return;
+            try
+            {
+                if (Bindings.app_update_preview_ao(ao.intensity, ao.range))
+                    submittedAo = ao;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // Unity can keep the previous native plug-in loaded across package updates.
+                missingAoExport = true;
+                Debug.LogWarning("Glim Live Preview: restart Unity to load the updated renderer and enable ambient occlusion.");
+            }
         }
 
         // The original scene stays the source even if the user changes selection

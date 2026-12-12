@@ -28,7 +28,9 @@ namespace FrozenAlex.GlimPreview
         static BakeContext snapshotContext;
         static GlimLightmapper baker;
         static Bindings.GlimConfig config;
-        static ulong previousSceneRevision;
+        static ulong previousSceneRevision, aoGeneration;
+        static ulong FrameGeneration => (ulong)typeof(PreviewViewport)
+            .GetField("frameGeneration", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
         static double deadline, nextTick, changedAt;
         static FieldInfo textureField = typeof(PreviewViewport).GetField("frame", BindingFlags.NonPublic | BindingFlags.Static);
         static string resultDir;
@@ -95,7 +97,7 @@ namespace FrozenAlex.GlimPreview
                 camera.transform.SetPositionAndRotation(new Vector3(0, 0, -3), Quaternion.identity);
                 camera.orthographic = true;
                 camera.orthographicSize = 1;
-                config = new Bindings.GlimConfig(Bindings.CoordinateSystem.Unity, 8, 8, 8, 0,
+                config = new Bindings.GlimConfig(Bindings.CoordinateSystem.Unity, 8, 8, 8, 1,
                     true, true, 1, new Bindings.LightmapSettings(128, 128, false, false, false, false),
                     camera.transform.position, camera.transform.forward, 1, baker.lightFalloff, false,
                     baker.lightmapMode, 0, 1, 0, 1, 0, 1, 4, 0.05f, true, true);
@@ -145,6 +147,26 @@ namespace FrozenAlex.GlimPreview
                 {
                     File.WriteAllBytes(Path.Combine(resultDir, "emission-red.exr"), frame.EncodeToEXR(Texture2D.EXRFlags.OutputAsFloat));
                     CaptureComposite("viewport-red.png");
+                    snapshotContext = ReadContext();
+                    previousSceneRevision = Bindings.app_preview_scene_revision();
+                    emissionCaptures = ReadMaterials().EmissionCaptureCount;
+                    aoGeneration = FrameGeneration;
+                    baker.ambientOcclusion = 0.75f;
+                    stage = 101;
+                }
+                else if (stage == 101 && FrameGeneration > aoGeneration)
+                {
+                    aoGeneration = FrameGeneration;
+                    baker.ambientOcclusionRange = 3f;
+                    stage = 102;
+                }
+                else if (stage == 102 && FrameGeneration > aoGeneration)
+                {
+                    AssertNoRebuild();
+                    if (ReadMaterials().EmissionCaptureCount != emissionCaptures || ReadMaterials().AlbedoCaptureCount != 0)
+                        throw new Exception("AO edits recaptured materials");
+                    if (center.r < 1 || center.g > 0.01f)
+                        throw new Exception("AO darkened primary emission");
                     // Undo/Redo-style value change without an asset save or dirty flag.
                     emitter.SetColor("_EmissionColor", new Color(0, 3, 0));
                     stage = 2; changedAt = now;
@@ -552,7 +574,7 @@ namespace FrozenAlex.GlimPreview
             Bake.StopPreview();
             if (error == null && renderer && renderer.GetComponentsInChildren<MeshRenderer>(true).Length != 1)
                 error = new Exception("Preview renderer copies were not cleaned up");
-            string result = error == null ? "PASS: HDR exposure and diagnostic bands, OIDN surface denoising with exact primary emission and HDR preservation, diagnostics bypass grading/opacity/denoising, live albedo/emission and color grading, color/texture/Undo updates, META capture coalescing, no idle captures or emission-triggered albedo captures, movement/Undo, no automatic mesh rebuild, manual restart, baked UV preservation and copy cleanup." : error.ToString();
+            string result = error == null ? "PASS: live AO intensity/range, HDR exposure and diagnostic bands, OIDN surface denoising with exact primary emission and HDR preservation, diagnostics bypass grading/opacity/denoising, live albedo/emission and color grading, color/texture/Undo updates, META capture coalescing, no idle captures or emission-triggered albedo captures, movement/Undo, no automatic mesh rebuild, manual restart, baked UV preservation and copy cleanup." : error.ToString();
             File.WriteAllText(Path.Combine(resultDir, "result.txt"), result);
             Debug.Log(result);
             EditorApplication.Exit(error == null ? 0 : 1);

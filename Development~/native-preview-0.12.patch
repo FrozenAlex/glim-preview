@@ -199,7 +199,7 @@ index 09de4f99fc4e8ed37748e8b4e8ceee7bf6495886..f18da9a824de7582f057d0ffb25d4f22
      ray.tMax = RAY_MAX;
  
 diff --git a/shaders/preview.slang b/shaders/preview.slang
-index 8403b946d88a19eaae10c933ef36377f6614b588..02f5ba219b547acecce99d2660aa7f4cc387ca3b 100644
+index 8403b946d88a19eaae10c933ef36377f6614b588..aa0b6620089c3fca16af0e1f9c0ee59cb8c80f0f 100644
 --- a/shaders/preview.slang
 +++ b/shaders/preview.slang
 @@ -15,6 +15,10 @@ struct PushConstants
@@ -207,8 +207,8 @@ index 8403b946d88a19eaae10c933ef36377f6614b588..02f5ba219b547acecce99d2660aa7f4c
      uint2 resolution;
      Light *lights;
 +    float indirectIntensity;
-+    uint pad0;
-+    uint pad1;
++    float aoIntensity;
++    float aoRange;
 +    uint pad2;
  };
  
@@ -253,7 +253,7 @@ index 8403b946d88a19eaae10c933ef36377f6614b588..02f5ba219b547acecce99d2660aa7f4c
          }
  
          float2 xiBounce = SobolBurleySample2D(indexing.x, dimension++, indexing.y, indexing.z);
-@@ -97,21 +100,32 @@ void main(uint3 threadID: SV_DispatchThreadID)
+@@ -97,21 +100,36 @@ void main(uint3 threadID: SV_DispatchThreadID)
              }
  
              float3 bounceAlbedo = SampleAlbedo(surface.coords, surface.lightmapGroup).rgb;
@@ -271,6 +271,10 @@ index 8403b946d88a19eaae10c933ef36377f6614b588..02f5ba219b547acecce99d2660aa7f4c
              }
  
              throughput *= bounceAlbedo;
++            // Glim attenuates indirect light at each nearby bounce. Emission
++            // from this hit has already contributed at its original strength.
++            if (bounceHit.t < Push.aoRange)
++                throughput *= 1.0 - Push.aoIntensity;
          }
          else
          {
@@ -577,7 +581,7 @@ index a5395ee7eaef25d64a8d2161db4d514436ed5720..e3acbe905493d1de6e9a38237238cfa9
          assert!(!self.module.is_null());
          assert!(!self.pipeline.is_null());
 diff --git a/src/lib.rs b/src/lib.rs
-index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac0951dddceb2 100644
+index 21ac4a85afbb3e37836642585bab22b0e55edcc2..d09af76d2a1f783f3267b12da3a92f1e9af316fc 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -1,11 +1,19 @@
@@ -814,14 +818,27 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
      } else {
          render_lightmaps(app)
      }
-@@ -614,6 +614,65 @@ fn format_window_title(
+@@ -614,6 +614,78 @@ fn format_window_title(
      );
  }
  
 +fn apply_preview_updates(app: &mut Glim) {
 +    preview_skybox::apply(app);
 +    preview_geometry::apply_updates(app);
-+    if let Some(multiplier) = preview_updates::take_indirect()
++    let (indirect, ao) = preview_updates::take_settings();
++    if let Some((intensity, range)) = ao {
++        let config = &mut app.config;
++        if config.bounce_count > 0 && (intensity != config.ao_intensity ||
++            (intensity > 0.0 && range != config.ao_range))
++        {
++            app.preview_initialized = false;
++        }
++        config.ao_intensity = intensity;
++        config.ao_range = range;
++        app.preview_push_constants.ao_intensity = intensity;
++        app.preview_push_constants.ao_range = range;
++    }
++    if let Some(multiplier) = indirect
 +        && multiplier != app.config.indirect_intensity
 +    {
 +        app.config.indirect_intensity = multiplier;
@@ -880,7 +897,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
  fn render_preview(app: &mut Glim) {
      let window = app.window;
  
-@@ -649,44 +708,34 @@ fn render_preview(app: &mut Glim) {
+@@ -649,44 +721,34 @@ fn render_preview(app: &mut Glim) {
      );
      update_compute_shader(&app.vk, &app.preview_shader, &shader_bindings);
  
@@ -935,7 +952,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
                      w,
                      h,
                  );
-@@ -704,21 +753,16 @@ fn render_preview(app: &mut Glim) {
+@@ -704,21 +766,16 @@ fn render_preview(app: &mut Glim) {
  
              update_camera(app, delta_time);
  
@@ -960,7 +977,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
                  std::thread::sleep(Duration::from_millis(16));
                  if !bake_complete_printed {
                      io::stdout().flush().unwrap();
-@@ -728,7 +772,7 @@ fn render_preview(app: &mut Glim) {
+@@ -728,7 +785,7 @@ fn render_preview(app: &mut Glim) {
                  }
              }
  
@@ -969,7 +986,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
                  // restart bake
                  app.config.preview_settings.width = app.vk.swapchain.extent.width;
                  app.config.preview_settings.height = app.vk.swapchain.extent.height;
-@@ -768,13 +812,98 @@ fn render_preview(app: &mut Glim) {
+@@ -768,13 +825,98 @@ fn render_preview(app: &mut Glim) {
      }
  
      unsafe {
@@ -1069,7 +1086,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
      let frame_index = app.vk.swapchain.frame_index;
  
      let frame = &app.vk.swapchain.frames[frame_index];
-@@ -834,79 +963,9 @@ fn render_sample_camera(app: &mut Glim, push: &mut PreviewPushConstants) -> bool
+@@ -834,79 +976,9 @@ fn render_sample_camera(app: &mut Glim, push: &mut PreviewPushConstants) -> bool
  
          vk.begin_command_buffer(cmd, &begin_info).unwrap();
  
@@ -1150,12 +1167,14 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
          let swapchain_image = &app.vk.swapchain.frames[image_index as usize];
  
          let vk = &app.vk.device;
-@@ -1121,6 +1180,14 @@ fn update_render_target(app: &mut Glim, settings: &LightmapSettings) {
+@@ -1121,6 +1193,16 @@ fn update_render_target(app: &mut Glim, settings: &LightmapSettings) {
      app.render_target.diffuse = diffuse;
      app.render_target.visibility = visibility;
  
 +    app.preview_push_constants = PreviewPushConstants {
 +        indirect_intensity: app.config.indirect_intensity,
++        ao_intensity: app.config.ao_intensity,
++        ao_range: app.config.ao_range,
 +        resolution: [width, height],
 +        sample_count: app.config.direct_emission_samples.max(1),
 +        bounce_count: app.config.bounce_count,
@@ -1165,7 +1184,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
      app.preview_initialized = false;
  }
  
-@@ -1146,7 +1213,7 @@ fn extract_emissive_triangles(app: &mut Glim) {
+@@ -1146,7 +1228,7 @@ fn extract_emissive_triangles(app: &mut Glim) {
          r != 0 || g != 0 || b != 0
      }
  
@@ -1174,7 +1193,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
          let mut extract = |vertices: &[Vertex], indices: &[u32]| {
              for primitive_id in 0..(indices.len() / 3) {
                  let i0 = indices[primitive_id * 3 + 0] as usize;
-@@ -1243,11 +1310,15 @@ impl LightmapGroup {
+@@ -1243,11 +1325,15 @@ impl LightmapGroup {
  
  impl Glim {
      pub fn new(config: GlimConfig, output_dir: PathBuf) -> Glim {
@@ -1191,7 +1210,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
              window_extensions: Vec::new(),
          };
  
-@@ -1265,7 +1336,7 @@ impl Glim {
+@@ -1265,7 +1351,7 @@ impl Glim {
          let mut vk = VulkanContext::new(&vulkan_config, create_surface_callback);
          println!("Vulkan Initialized");
  
@@ -1200,7 +1219,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
              vk.create_swapchain(
                  config.preview_settings.width,
                  config.preview_settings.height,
-@@ -1349,15 +1420,21 @@ impl Glim {
+@@ -1349,15 +1435,21 @@ impl Glim {
              vk,
              meshes,
              window: window,
@@ -1222,7 +1241,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
              gpu_lights,
              render_target,
              probes: Vec::new(),
-@@ -1379,8 +1456,6 @@ impl Glim {
+@@ -1379,8 +1471,6 @@ impl Glim {
              alphas_array: TextureArray::null(),
              compacted_visibility: Buffer::null(),
              benchmarks: Vec::with_capacity(32),
@@ -1231,7 +1250,7 @@ index 21ac4a85afbb3e37836642585bab22b0e55edcc2..df1cdab878fdb41146cd90c0a09ac095
          }
      }
  
-@@ -1404,69 +1479,57 @@ impl Glim {
+@@ -1404,69 +1494,57 @@ impl Glim {
          self.alphas.push(alpha);
      }
  
@@ -2095,10 +2114,10 @@ index 0000000000000000000000000000000000000000..7e5c0065a9532395ba481004634c2484
 +}
 diff --git a/src/preview_embedded.rs b/src/preview_embedded.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..0bf195f8f2a590aa7e0faba584ed93dc77ac75b8
+index 0000000000000000000000000000000000000000..6ba98303e74dcbd9e3632ac76feb0eb0269b8140
 --- /dev/null
 +++ b/src/preview_embedded.rs
-@@ -0,0 +1,482 @@
+@@ -0,0 +1,515 @@
 +use std::time::{Duration, Instant};
 +use ash::vk;
 +use ash::vk::Handle;
@@ -2228,10 +2247,13 @@ index 0000000000000000000000000000000000000000..0bf195f8f2a590aa7e0faba584ed93dc
 +            Err(std::env::VarError::NotPresent) => vec![true, false],
 +            _ => panic!("GLIM_PREVIEW_GPU_MODE must be hardware or software"),
 +        };
-+        for hardware in modes { gpu_scene_updates(hardware); }
++        for hardware in modes {
++            gpu_scene_updates(hardware, false);
++            gpu_scene_updates(hardware, true);
++        }
 +    }
 +
-+    fn gpu_scene_updates(hardware: bool) {
++    fn gpu_scene_updates(hardware: bool, test_ao: bool) {
 +        VALIDATION_ERRORS.store(0, std::sync::atomic::Ordering::Relaxed);
 +        let config = GlimConfig {
 +            coordinate_system: CoordinateSystem::Default, is_preview: true,
@@ -2243,9 +2265,9 @@ index 0000000000000000000000000000000000000000..0bf195f8f2a590aa7e0faba584ed93dc
 +            log_callback: log, lightprobes_read_callback: probes, probe_samples: 1,
 +            light_falloff: LightFalloffType::InverseSquare, mis: true,
 +            direct_light_samples: 8, direct_emission_samples: 8, indirect_samples: 8,
-+            bounce_count: 0, lightmap_mode: LightmapMode::NonDirectional,
-+            skybox_intensity: 0.0, indirect_intensity: 1.0, lightprobe_deringing: 0.0,
-+            emissive_multiplier: 1.0, ao_intensity: 0.0, ao_range: 1.0,
++            bounce_count: if test_ao { 2 } else { 0 }, lightmap_mode: LightmapMode::NonDirectional,
++            skybox_intensity: if test_ao { 1.0 } else { 0.0 }, indirect_intensity: 1.0, lightprobe_deringing: 0.0,
++            emissive_multiplier: 1.0, ao_intensity: if test_ao { 1.0 } else { 0.0 }, ao_range: 8.0,
 +            coverage_max_samples: 4, coverage_min_threshold: 0.05, antialiasing: true, leak_detection: true,
 +        };
 +        let app = app_new_embedded_preview(config, FfiString::new("temp"));
@@ -2265,7 +2287,19 @@ index 0000000000000000000000000000000000000000..0bf195f8f2a590aa7e0faba584ed93dc
 +            vertices_length: 4, indices_length: 6, lightmap_group: 0, backface_gi: true,
 +            emissive: false, fix_seams: false, transparent: false, no_shadows: false,
 +            alpha_index: -1, alpha_wrap: false, cutoff: 0.5 });
-+        app_set_skybox(app, [0f32;24].as_ptr(), 24, 1, 1);
++        if test_ao {
++            // A second diffuse wall behind the camera returns indirect sky
++            // light to the visible quad. All hits are between 1 and 8 units.
++            let wall = vertices.map(|v| Vector3::new(v.x, v.y, 0.5));
++            let back = [Vector3::new(0., 0., -1.); 4];
++            let reverse = [0,2,1,0,3,2];
++            app_add_mesh(app, FfiMesh { vertices: wall.as_ptr(), normals: back.as_ptr(),
++                lightmap_uvs: uv.as_ptr(), main_uvs: uv.as_ptr(), indices: reverse.as_ptr(),
++                vertices_length: 4, indices_length: 6, lightmap_group: 0, backface_gi: true,
++                emissive: false, fix_seams: false, transparent: false, no_shadows: false,
++                alpha_index: -1, alpha_wrap: false, cutoff: 0.5 });
++        }
++        app_set_skybox(app, [if test_ao { 1f32 } else { 0. }; 24].as_ptr(), 24, 1, 1);
 +        let mut view = PreviewView { origin: Vector3::new(-1.0,1.0,0.0),
 +            origin_dx: Vector3::new(2.0,0.0,0.0), origin_dy: Vector3::new(0.0,-2.0,0.0),
 +            direction: Vector3::FORWARD, direction_dx: Vector3::ZERO, direction_dy: Vector3::ZERO,
@@ -2288,6 +2322,24 @@ index 0000000000000000000000000000000000000000..0bf195f8f2a590aa7e0faba584ed93dc
 +                    std::thread::sleep(Duration::from_millis(10));
 +                }
 +            };
++            if test_ao {
++                use crate::preview_updates::{app_update_preview_ao, app_update_preview_indirect_multiplier};
++                let brightness = |pixels: &[f32]| pixels.chunks_exact(4).map(|p| p[0]).sum::<f32>();
++                let occluded = read(view);
++                assert!(app_update_preview_ao(0., 8.));
++                let open = read(view);
++                assert!(app_update_preview_ao(0.5, 8.));
++                let partial = read(view);
++                assert!(brightness(&open) > brightness(&partial));
++                assert!(brightness(&partial) > brightness(&occluded));
++                assert!(app_update_preview_ao(1., 1.));
++                assert_eq!(read(view), open, "Out-of-range hits affected indirect light");
++                assert!(app_update_preview_ao(1., 8.));
++                assert_eq!(read(view), occluded, "Live AO disagrees with initial configuration");
++                assert!(app_update_preview_indirect_multiplier(0.));
++                assert_eq!(read(view), occluded, "AO changed direct lighting");
++                return;
++            }
 +            let denoised = |view: PreviewView| -> Vec<f32> {
 +                let until = Instant::now() + Duration::from_secs(60);
 +                let mut values = vec![0f32; view.width as usize * view.height as usize * 4];
@@ -3419,10 +3471,10 @@ index 0000000000000000000000000000000000000000..44cf63903e161bf564b49558845ad04e
 +}
 diff --git a/src/preview_updates.rs b/src/preview_updates.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..90e144bfe213590ca58ef3ee036f5e4de89cb2d7
+index 0000000000000000000000000000000000000000..764e29e2ccefcdce45f7d04b3f9573bb4e4fe61b
 --- /dev/null
 +++ b/src/preview_updates.rs
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,336 @@
 +use std::sync::Mutex;
 +use crate::{bindings::CoordinateSystem, lights::Light, math::{Vector2, Vector3}};
 +
@@ -3466,6 +3518,7 @@ index 0000000000000000000000000000000000000000..90e144bfe213590ca58ef3ee036f5e4d
 +    active: bool,
 +    pending: Option<Vec<PreviewLightState>>,
 +    pending_indirect: Option<f32>,
++    pending_ao: Option<(f32, f32)>,
 +}
 +
 +impl Updates {
@@ -3473,6 +3526,15 @@ index 0000000000000000000000000000000000000000..90e144bfe213590ca58ef3ee036f5e4d
 +        self.active = active;
 +        self.pending = None;
 +        self.pending_indirect = None;
++        self.pending_ao = None;
++    }
++
++    fn publish_ao(&mut self, intensity: f32, range: f32) -> bool {
++        if !self.active || !(0.0..=1.0).contains(&intensity) || !range.is_finite() || range < 0.0 {
++            return false;
++        }
++        self.pending_ao = Some((intensity, range));
++        true
 +    }
 +
 +    fn publish_indirect(&mut self, multiplier: f32) -> bool {
@@ -3492,7 +3554,7 @@ index 0000000000000000000000000000000000000000..90e144bfe213590ca58ef3ee036f5e4d
 +    }
 +}
 +
-+static UPDATES: Mutex<Updates> = Mutex::new(Updates { active: false, pending: None, pending_indirect: None });
++static UPDATES: Mutex<Updates> = Mutex::new(Updates { active: false, pending: None, pending_indirect: None, pending_ao: None });
 +
 +pub fn reset(active: bool) {
 +    crate::preview_skybox::reset(active);
@@ -3503,8 +3565,14 @@ index 0000000000000000000000000000000000000000..90e144bfe213590ca58ef3ee036f5e4d
 +    UPDATES.lock().unwrap_or_else(|e| e.into_inner()).pending.take()
 +}
 +
-+pub fn take_indirect() -> Option<f32> {
-+    UPDATES.lock().unwrap_or_else(|e| e.into_inner()).pending_indirect.take()
++pub fn take_settings() -> (Option<f32>, Option<(f32, f32)>) {
++    let mut updates = UPDATES.lock().unwrap_or_else(|e| e.into_inner());
++    (updates.pending_indirect.take(), updates.pending_ao.take())
++}
++
++#[unsafe(no_mangle)]
++pub extern "C" fn app_update_preview_ao(intensity: f32, range: f32) -> bool {
++    UPDATES.lock().unwrap_or_else(|e| e.into_inner()).publish_ao(intensity, range)
 +}
 +
 +#[unsafe(no_mangle)]
@@ -3712,6 +3780,25 @@ index 0000000000000000000000000000000000000000..90e144bfe213590ca58ef3ee036f5e4d
 +    }
 +
 +    #[test]
++    fn ao_edits_coalesce_and_reset_with_the_preview() {
++        let mut updates = Updates::default();
++        assert!(!updates.publish_ao(1.0, 1.0));
++        updates.reset(true);
++        assert!(updates.publish_ao(0.0, 0.0));
++        assert!(updates.publish_indirect(0.8));
++        assert!(updates.publish_ao(0.5, 2.0));
++        for invalid in [f32::NAN, f32::INFINITY, -1.0] {
++            assert!(!updates.publish_ao(invalid, 1.0));
++            assert!(!updates.publish_ao(1.0, invalid));
++        }
++        assert!(!updates.publish_ao(1.1, 1.0));
++        assert_eq!(updates.pending_indirect, Some(0.8));
++        assert_eq!(updates.pending_ao, Some((0.5, 2.0)));
++        updates.reset(false);
++        assert!(updates.pending_ao.is_none());
++    }
++
++    #[test]
 +    fn ffi_and_shader_layouts_match() {
 +        assert_eq!(std::mem::size_of::<PreviewLightState>(), 88);
 +        assert_eq!(std::mem::offset_of!(PreviewLightState, ty), 68);
@@ -3720,10 +3807,12 @@ index 0000000000000000000000000000000000000000..90e144bfe213590ca58ef3ee036f5e4d
 +        assert_eq!(std::mem::size_of::<crate::shader::PreviewPushConstants>(), 96);
 +        assert_eq!(std::mem::offset_of!(crate::shader::PreviewPushConstants, lights), 72);
 +        assert_eq!(std::mem::offset_of!(crate::shader::PreviewPushConstants, indirect_intensity), 80);
++        assert_eq!(std::mem::offset_of!(crate::shader::PreviewPushConstants, ao_intensity), 84);
++        assert_eq!(std::mem::offset_of!(crate::shader::PreviewPushConstants, ao_range), 88);
 +    }
 +}
 diff --git a/src/shader.rs b/src/shader.rs
-index b8fedbc85836c73f8dc562d229d1cbebc2b83882..1e607f13b412027cfd60d77731da1e49b3b68116 100644
+index b8fedbc85836c73f8dc562d229d1cbebc2b83882..a832b278dbcd6792255641783ae7073989114ac4 100644
 --- a/src/shader.rs
 +++ b/src/shader.rs
 @@ -2,6 +2,7 @@ use ash::vk::{self, Handle};
@@ -3815,12 +3904,14 @@ index b8fedbc85836c73f8dc562d229d1cbebc2b83882..1e607f13b412027cfd60d77731da1e49
  pub struct PreviewPushConstants {
      pub rt: RayTracingData,
  
-@@ -483,4 +504,6 @@ pub struct PreviewPushConstants {
+@@ -483,4 +504,8 @@ pub struct PreviewPushConstants {
  
      pub resolution: [u32; 2],
      pub lights: vk::DeviceAddress,
 +    pub indirect_intensity: f32,
-+    pub pad: [u32; 3],
++    pub ao_intensity: f32,
++    pub ao_range: f32,
++    pub pad: u32,
  }
 diff --git a/src/skybox.rs b/src/skybox.rs
 index f6deea4dbdeee62f69b8733a69150c8b0af40569..f1a305539be91b0fc526ec2202cf8d996985d185 100644
